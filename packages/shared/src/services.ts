@@ -71,6 +71,12 @@ export const APPROVAL_ENTITY_LABELS: Record<ApprovalEntityType, string> = {
 
 const money = z.number().nonnegative().max(999_999_999_999.99).multipleOf(0.01);
 
+/** Money types that never go ahead without an approver (Phase 23A, CD-140). */
+export const APPROVAL_ALWAYS_WAIT: ApprovalEntityType[] = ['CONCESSION', 'REFUND', 'PAYROLL_RUN'];
+export const WITHOUT_RULE = ['PROCEED', 'WAIT'] as const;
+export const approvalTypeSettingSchema = z.object({ withoutRule: z.enum(WITHOUT_RULE) });
+export type ApprovalTypeSettingInput = z.infer<typeof approvalTypeSettingSchema>;
+
 export const createApprovalRuleSchema = z.object({
   campusId: z.string().uuid().nullable().optional(),
   entityType: z.enum(APPROVAL_ENTITY_TYPES),

@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased] — 2026-12-01 (Phase 23A: configurable workflows and templates)
+### Added
+- **Approval workflows screen** (Setup → Approval workflows): every approval type grouped by area (fees, students, staff and payroll, accounts, purchase and store, hostel, labs and requests) with its levels; add an approver (level 1–5, role, campus or all campuses, and "from an amount" for types with an amount) and remove one. Before, rules could only be set through the API.
+- **"When no approver is set"** per approval type: *go ahead without approval* (as before) or *wait — refuse until an approver is set*. Fee concessions, refunds and payroll runs always need an approver (unchanged) and show "Always needs an approver".
+- **Message templates** (Setup → Message templates): every message EduERP sends for the school — in-app and email, English and Kannada — with the school's own subject and text, placeholders to insert, a preview with sample details, a check that only the message's own placeholders are used, and "Back to the standard text". SMS / WhatsApp show "Coming soon". EduERP's own billing and security notices stay fixed.
+- The three most-sent parent emails — **child absent today**, **fee reminder** and **online payment link** — now use templates (same wording as before as the standard text) in the school's language (Settings → Default language), so schools can reword them.
+- **Admission steps** (Admissions → Admission steps): the school's own steps — entrance test, interview, document check or other — for all campuses or one, all classes or chosen ones, with an optional maximum score and pass mark, required or optional, in order. On each application: the steps with their results (passed / not passed / absent, score, date, remarks) and recording or changing a result; with a pass mark the result follows the score. An application cannot be approved while a required step is not passed (reject and wait-list stay possible); the first result moves it to "Under review"; the list shows "Steps 2/3".
+- **Platform → institution → Administrators**: the institution's administrators (email, last sign-in, password set or not, locked), **send a reset or set-up link**, and **change an administrator's email** with a reason — only for a person who belongs to that institution alone; they are signed out everywhere, a password link goes to the new address and a notice to the old one. EduERP staff never see or set a school user's password. All recorded in the institution's audit log.
+- Demo (Standard demo school): admission steps (entrance test out of 50 with pass at 20, parent interview, documents checked), three new applications (one with every step passed, one with the test not passed, one waiting) and the school's own wording of the fee reminder.
+### Changed
+- Staff notification preferences no longer list the parent emails (they are not inbox notices).
+
 ## [Unreleased] — 2026-11-26 (Phase 23: fees at go-live)
 ### Added
 - **Earlier-year dues shown as such**: bills from an earlier academic year (they always stayed open after promotion) now carry their year — a gold year chip on the student's Fees tab and at the fee counter, "Includes ₹… from earlier years" under the balance, an "Earlier years" figure and an "Only dues from earlier years" filter on the dues list, the year in fee reminders, and the year on the parent's fees page.

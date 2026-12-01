@@ -12,6 +12,7 @@ import type { ClientInfo } from '../../common/decorators';
 import { NumberingService } from '../numbering/numbering.service';
 import { allocateNo, day, linkGuardians, recordStatus, todayIST } from '../students/student-records';
 import { autoAssign } from '../fees/assignments';
+import { AdmissionStepsService, requiredNotPassed } from './admission-steps.service';
 
 const optDay = (d: string | null | undefined) => (d ? day(d) : d === null ? null : undefined);
 const inScope = (s: CampusScope) => (s.all ? {} : { campusId: { in: s.campusIds } });
@@ -38,6 +39,7 @@ export class AdmissionsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly numbering: NumberingService,
+    private readonly steps: AdmissionStepsService,
   ) {}
 
   private ctx(auth: AuthContext) {
@@ -240,7 +242,16 @@ export class AdmissionsService {
         }),
         tx.admissionApplication.groupBy({ by: ['status'], where: base, _count: true }),
       ]);
-      return { rows, summary: { byStatus: Object.fromEntries(counts.map((c) => [c.status, c._count])) } };
+      // Admission steps (Phase 23A): how many of each application's steps are passed.
+      const steps = await tx.admissionStep.findMany({ where: { isActive: true }, select: { id: true, campusId: true, programLevelIds: true } });
+      const passed = steps.length && rows.length
+        ? await tx.admissionStepResult.findMany({ where: { applicationId: { in: rows.map((r) => r.id) }, result: 'PASSED' }, select: { applicationId: true, stepId: true } })
+        : [];
+      const withSteps = rows.map((r) => {
+        const mine = steps.filter((s) => (s.campusId === null || s.campusId === r.campusId) && (!s.programLevelIds.length || s.programLevelIds.includes(r.programLevelId)));
+        return { ...r, steps: mine.length ? { total: mine.length, passed: passed.filter((p) => p.applicationId === r.id && mine.some((s) => s.id === p.stepId)).length } : null };
+      });
+      return { rows: withSteps, summary: { byStatus: Object.fromEntries(counts.map((c) => [c.status, c._count])) } };
     });
   }
 
@@ -257,7 +268,7 @@ export class AdmissionsService {
         },
       });
       if (!a || !canAccessCampus(this.scope(auth, PERMISSIONS.ADM_APPLICATION_MANAGE), a.campusId)) throw NotFound('Application');
-      return a;
+      return { ...a, steps: await this.steps.forApplication(tx, a) };
     });
   }
 
@@ -312,6 +323,11 @@ export class AdmissionsService {
       if (!before || !canAccessCampus(this.scope(auth, PERMISSIONS.ADM_APPLICATION_DECIDE), before.campusId)) throw NotFound('Application');
       if (!['SUBMITTED', 'UNDER_REVIEW', 'WAITLISTED'].includes(before.status) || before.status === next) {
         throw Conflict('invalid-transition', `An application that is ${before.status.toLowerCase().replace('_', ' ')} cannot be marked ${next.toLowerCase()}`);
+      }
+      if (next === 'APPROVED') {
+        // Admission steps (Phase 23A): every required step for this class must be passed first.
+        const pending = await requiredNotPassed(tx, before);
+        if (pending.length) throw Conflict('steps-pending', `Not passed yet: ${pending.join(', ')}. Record the results before approving.`);
       }
       const a = await tx.admissionApplication.update({
         where: { id },

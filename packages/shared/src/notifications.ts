@@ -16,6 +16,8 @@ export interface NotificationEvent {
   /** Mandatory events ignore opt-outs (e.g. security notices). */
   mandatory: boolean;
   variables: string[];
+  /** Sent by email to a parent who may not have an account (not an inbox notice; no personal opt-out). */
+  parentEmail?: boolean;
 }
 
 export const NOTIFICATION_EVENTS = {
@@ -50,6 +52,10 @@ export const NOTIFICATION_EVENTS = {
   BILLING_DUE: { code: 'BILLING_DUE', label: 'EduERP bill due', channels: ['IN_APP', 'EMAIL'], mandatory: true, variables: ['invoiceNo', 'amount', 'dueDate'] },
   BILLING_OVERDUE: { code: 'BILLING_OVERDUE', label: 'EduERP bill overdue', channels: ['IN_APP', 'EMAIL'], mandatory: true, variables: ['invoiceNo', 'amount', 'dueDate', 'lastDay'] },
   BILLING_READONLY: { code: 'BILLING_READONLY', label: 'EduERP is read-only until the bill is paid', channels: ['IN_APP', 'EMAIL'], mandatory: true, variables: ['invoiceNo', 'amount'] },
+  // Parent emails (Phase 23A): sent to the main contact's email address, worded by templates.
+  ATTENDANCE_ABSENT: { code: 'ATTENDANCE_ABSENT', label: 'Child absent today (to the parent)', channels: ['EMAIL'], mandatory: false, parentEmail: true, variables: ['guardian', 'student', 'className', 'when', 'school'] },
+  FEE_REMINDER: { code: 'FEE_REMINDER', label: 'Fee reminder (to the parent)', channels: ['EMAIL'], mandatory: false, parentEmail: true, variables: ['guardian', 'student', 'admissionNo', 'balance', 'overdueNote', 'bills', 'payLine', 'school'] },
+  PAYMENT_LINK: { code: 'PAYMENT_LINK', label: 'Online payment link (to the parent)', channels: ['EMAIL'], mandatory: false, parentEmail: true, variables: ['guardian', 'student', 'admissionNo', 'amount', 'url', 'until', 'school'] },
 } as const satisfies Record<string, NotificationEvent>;
 
 export type NotificationEventCode = keyof typeof NOTIFICATION_EVENTS;
@@ -67,6 +73,13 @@ export interface TemplateText {
  * (tracked in DEVELOPMENT_STATUS); placeholders are {{variable}}.
  */
 export const DEFAULT_TEMPLATES: TemplateText[] = [
+  // ATTENDANCE_ABSENT, FEE_REMINDER, PAYMENT_LINK (parent emails, Phase 23A — same wording as before)
+  { eventCode: 'ATTENDANCE_ABSENT', channel: 'EMAIL', language: 'en', subject: '{{student}} was absent today — {{school}}', body: 'Dear {{guardian}},\n\n{{student}} ({{className}}) was marked absent on {{when}}.\nIf your child is unwell or this is not right, please inform the class teacher.\n\n— {{school}}\n\nಪ್ರಿಯ ಪೋಷಕರೇ, {{student}} ({{className}}) ಅವರು {{when}} ರಂದು ಗೈರುಹಾಜರಾಗಿದ್ದಾರೆ ಎಂದು ದಾಖಲಾಗಿದೆ. ಮಗು ಅಸ್ವಸ್ಥರಾಗಿದ್ದರೆ ಅಥವಾ ಇದು ತಪ್ಪಾಗಿದ್ದರೆ ದಯವಿಟ್ಟು ತರಗತಿ ಶಿಕ್ಷಕರಿಗೆ ತಿಳಿಸಿ.' },
+  { eventCode: 'ATTENDANCE_ABSENT', channel: 'EMAIL', language: 'kn', subject: '{{student}} ಇಂದು ಗೈರುಹಾಜರಾಗಿದ್ದಾರೆ — {{school}}', body: 'ಪ್ರಿಯ {{guardian}},\n\n{{student}} ({{className}}) ಅವರು {{when}} ರಂದು ಗೈರುಹಾಜರಾಗಿದ್ದಾರೆ ಎಂದು ದಾಖಲಾಗಿದೆ.\nಮಗು ಅಸ್ವಸ್ಥರಾಗಿದ್ದರೆ ಅಥವಾ ಇದು ತಪ್ಪಾಗಿದ್ದರೆ ದಯವಿಟ್ಟು ತರಗತಿ ಶಿಕ್ಷಕರಿಗೆ ತಿಳಿಸಿ.\n\n— {{school}}' },
+  { eventCode: 'FEE_REMINDER', channel: 'EMAIL', language: 'en', subject: '{{school}}: fees due for {{student}}', body: 'Dear {{guardian}},\n\nThis is a reminder that {{balance}} is due for {{student}} ({{admissionNo}}){{overdueNote}}:\n\n{{bills}}\n\n{{payLine}}You can also pay at the school office. Please ignore this message if you have already paid.\n\n{{school}}' },
+  { eventCode: 'FEE_REMINDER', channel: 'EMAIL', language: 'kn', subject: '{{school}}: {{student}} ಅವರ ಶುಲ್ಕ ಬಾಕಿ', body: 'ಪ್ರಿಯ {{guardian}},\n\n{{student}} ({{admissionNo}}) ಅವರ {{balance}} ಶುಲ್ಕ ಬಾಕಿ ಇದೆ{{overdueNote}}:\n\n{{bills}}\n\n{{payLine}}ಶಾಲಾ ಕಚೇರಿಯಲ್ಲಿಯೂ ಪಾವತಿಸಬಹುದು. ಈಗಾಗಲೇ ಪಾವತಿಸಿದ್ದರೆ ಈ ಸಂದೇಶವನ್ನು ನಿರ್ಲಕ್ಷಿಸಿ.\n\n{{school}}' },
+  { eventCode: 'PAYMENT_LINK', channel: 'EMAIL', language: 'en', subject: '{{school}}: fee payment for {{student}}', body: 'Dear {{guardian}},\n\nFees of {{amount}} are due for {{student}} ({{admissionNo}}).\n\nPay securely online (UPI, card or net banking):\n{{url}}\n\nThis link works until {{until}}. A receipt is shown as soon as the payment is confirmed.\n\n{{school}}' },
+  { eventCode: 'PAYMENT_LINK', channel: 'EMAIL', language: 'kn', subject: '{{school}}: {{student}} ಅವರ ಶುಲ್ಕ ಪಾವತಿ', body: 'ಪ್ರಿಯ {{guardian}},\n\n{{student}} ({{admissionNo}}) ಅವರ {{amount}} ಶುಲ್ಕ ಬಾಕಿ ಇದೆ.\n\nಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಪಾವತಿಸಿ (UPI, ಕಾರ್ಡ್ ಅಥವಾ ನೆಟ್ ಬ್ಯಾಂಕಿಂಗ್):\n{{url}}\n\nಈ ಲಿಂಕ್ {{until}} ವರೆಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಪಾವತಿ ದೃಢಪಟ್ಟ ಕೂಡಲೇ ರಸೀದಿ ಕಾಣುತ್ತದೆ.\n\n{{school}}' },
   // SUBSTITUTION, HOMEWORK, DIARY_NOTE (Phase 8)
   { eventCode: 'SUBSTITUTION', channel: 'IN_APP', language: 'en', subject: 'Substitute class: {{section}} on {{date}}', body: 'Please take {{subject}} for {{section}} in {{period}} on {{date}} ({{absent}} is away).' },
   { eventCode: 'SUBSTITUTION', channel: 'IN_APP', language: 'kn', subject: 'ಬದಲಿ ತರಗತಿ: {{date}} ರಂದು {{section}}', body: '{{date}} ರಂದು {{period}} ನಲ್ಲಿ {{section}} ಗೆ {{subject}} ತೆಗೆದುಕೊಳ್ಳಿ ({{absent}} ಇಲ್ಲ).' },
@@ -199,6 +212,37 @@ export const DEFAULT_TEMPLATES: TemplateText[] = [
   { eventCode: 'BILLING_READONLY', channel: 'EMAIL', language: 'en', subject: 'EduERP is now read-only: bill {{invoiceNo}} unpaid', body: 'Hello,\n\nBecause bill {{invoiceNo}} ({{amount}}) is unpaid after the grace period, EduERP is now read-only for your institution. Everyone can still sign in and view. Pay the bill and everything works again at once.' },
   { eventCode: 'BILLING_READONLY', channel: 'EMAIL', language: 'kn', subject: 'EduERP ಈಗ ನೋಡಲು ಮಾತ್ರ: ಬಿಲ್ {{invoiceNo}} ಪಾವತಿಯಾಗಿಲ್ಲ', body: 'ನಮಸ್ಕಾರ,\n\nಬಿಲ್ {{invoiceNo}} ({{amount}}) ಗ್ರೇಸ್ ಅವಧಿಯ ನಂತರವೂ ಪಾವತಿಯಾಗದ ಕಾರಣ EduERP ಈಗ ನಿಮ್ಮ ಸಂಸ್ಥೆಗೆ ನೋಡಲು ಮಾತ್ರ ಲಭ್ಯವಿದೆ. ಎಲ್ಲರೂ ಲಾಗಿನ್ ಆಗಿ ನೋಡಬಹುದು. ಬಿಲ್ ಪಾವತಿಸಿದ ತಕ್ಷಣ ಎಲ್ಲವೂ ಮತ್ತೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ.' },
 ];
+
+// ───────────── Template editing (Phase 23A) ─────────────
+
+/** Messages a school may reword. EduERP's own billing notices and security notices stay fixed. */
+export const FIXED_TEMPLATE_EVENTS: NotificationEventCode[] = ['ACCOUNT_SECURITY', 'BILLING_DUE', 'BILLING_OVERDUE', 'BILLING_READONLY'];
+export const templateEditable = (code: string) => code in NOTIFICATION_EVENTS && !FIXED_TEMPLATE_EVENTS.includes(code as NotificationEventCode);
+/** Channels a school can word today; SMS / WhatsApp / push are "Coming soon" (DEC-09). */
+export const EDITABLE_CHANNELS: Channel[] = ['IN_APP', 'EMAIL'];
+
+/** Placeholders used in a text that the event does not provide. */
+export function unknownPlaceholders(text: string, allowed: readonly string[]): string[] {
+  const used = [...text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!);
+  return [...new Set(used.filter((v) => !allowed.includes(v)))];
+}
+
+/** Sample values for the template preview. */
+export const SAMPLE_VARS: Record<string, string> = {
+  student: 'Asha Kumar', guardian: 'Mr Ravi Kumar', className: 'Class 5 A', section: 'Class 5 A', when: 'Monday, 1 December 2026', date: '1 Dec 2026', school: 'Your school',
+  admissionNo: 'ADM/2026/0042', balance: '₹4,500.00', amount: '₹4,500.00', overdueNote: ', of which ₹1,500.00 is past its due date', bills: '• Term 2 fee (INV/2026-27/0101) — ₹4,500.00, due 2026-12-10',
+  payLine: 'Pay securely online: https://…/pay/…\n\n', url: 'https://…/pay/…', until: 'Mon Dec 15 2026', subject: 'Mathematics', title: 'Chapter 4 exercises', dueDate: '5 Dec 2026', note: 'Please send a notebook tomorrow.',
+  entityLabel: 'Leave', summary: 'Casual leave 2–3 Dec', requesterName: 'Ms Latha', remarks: 'Exam week', message: 'Your password was changed.', term: 'Term 1', hostel: 'Boys hostel', period: 'Period 3', absent: 'Mr Suresh',
+  what: 'Fitness certificate', whose: 'Bus KA-01-1234', validTo: '31 Dec 2026', days: '15', description: 'Send the circular', due: '5 Dec 2026', no: 'CMP/0012', status: 'In progress', teacher: 'Ms Latha', time: '10:30',
+  destination: 'Home', outTime: '5 Dec 4 pm', expectedReturn: '7 Dec 6 pm', who: 'Asha Kumar', complaint: 'Headache', outcome: 'Rested and back to class', type: 'Late to class', level: 'District', company: 'Infosys', role: 'Trainee',
+  lastDate: '10 Dec 2026', report: 'Fee collection', rows: '120', store: 'Main store', count: '3', items: 'Chalk, A4 paper, Markers', invoiceNo: 'EDU/2026-27/0007', lastDay: '15 Dec 2026',
+};
+
+export const putTemplateSchema = z.object({
+  subject: z.string().trim().max(200).nullable(),
+  body: z.string().trim().min(1, 'Write the message').max(4000),
+});
+export type PutTemplateInput = z.infer<typeof putTemplateSchema>;
 
 /** Replaces {{name}} placeholders; unknown placeholders become empty. Values are plain text (no HTML). */
 export function renderTemplate(text: string, vars: Record<string, string | number | null | undefined>): string {

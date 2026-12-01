@@ -2428,3 +2428,96 @@ tr.inv-differs td { background: #fdf8ee; }
 .filter-check { align-self: end; padding-bottom: 9px; white-space: nowrap; }
 .keep-credit { margin: -4px 0 12px; padding: 9px 12px; border: 1px dashed #ead7ae; border-radius: 10px; background: var(--gold-soft); color: var(--gold-ink); font-weight: 600; }
 .pt-credit { color: var(--gold-ink); font-weight: 600; }
+
+/* ───────────── Phase 23A — approval workflows, message templates, admission steps, platform admins ───────────── */
+/* Admission steps on an application */
+.steps-panel { margin: 0 0 18px; }
+.step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.step-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); border-radius: var(--radius-sm); background: #fff; }
+.step-item.r-passed { border-left-color: var(--ok); }
+.step-item.r-not_passed { border-left-color: var(--bad); }
+.step-item.r-absent { border-left-color: var(--warn); }
+.step-main { display: grid; gap: 3px; min-width: 0; }
+.step-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.step-result { font-weight: 700; }
+.step-result.passed { color: var(--ok); }
+.step-result.not_passed { color: var(--bad); }
+.step-result.absent { color: #864c0e; }
+.step-form { margin-top: 10px; }
+.step-form-title { margin: 0 0 8px; }
+.step-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 10px; }
+.steps-count { font-size: 12px; font-weight: 700; color: var(--gold-ink); }
+.steps-count.done { color: var(--ok); }
+/* Admission steps set-up */
+.step-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.step-card { display: grid; gap: 12px; align-content: start; }
+.step-card.off { opacity: .66; }
+.step-card header { display: flex; gap: 12px; align-items: flex-start; }
+.step-card h2 { margin: 0 0 4px; font-size: 17px; color: var(--midnight); }
+.step-order { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(160deg, var(--navy-2), var(--navy)); color: #fff; font-weight: 800; font-size: 13px; }
+.kv.compact { grid-template-columns: 1fr 1fr; margin: 0; padding: 12px 14px; gap: 10px 14px; }
+.step-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.page-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 18px; max-width: 760px; }
+.level-picks { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px 12px; margin: 4px 0 14px; }
+.level-picks legend { padding: 0 6px; font-weight: 700; }
+.level-group { margin-top: 8px; }
+.level-group-name { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.pick-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border: 1px solid var(--border-strong); border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.pick-chip input { width: 15px; height: 15px; accent-color: var(--navy); margin: 0; }
+.pick-chip.on { background: var(--gold-soft); border-color: #ead7ae; color: var(--gold-ink); }
+/* Approval workflows */
+.wf-area .section-title { margin-top: 22px; }
+.wf-list { display: grid; gap: 12px; }
+.wf-card { display: grid; gap: 12px; }
+.wf-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 18px; }
+.wf-head h3 { margin: 0 0 2px; font-size: 16px; color: var(--midnight); }
+.wf-head p { margin: 0; }
+.wf-select { display: grid; gap: 3px; min-width: 250px; }
+.wf-without .tag { display: inline-flex; align-items: center; gap: 4px; }
+.wf-levels { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wf-levels li { display: flex; gap: 10px; align-items: flex-start; }
+.wf-level-no { flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin-top: 3px; border-radius: 50%; background: var(--gold-soft); color: var(--gold-ink); font-weight: 800; font-size: 12.5px; }
+.wf-level-rules { display: flex; flex-wrap: wrap; gap: 8px; }
+.wf-rule { display: inline-flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.wf-add { justify-self: start; }
+/* Message templates */
+.tpl-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
+.tpl-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; position: sticky; top: 76px; max-height: calc(100vh - 100px); overflow-y: auto; }
+.tpl-list button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-radius: 9px; background: none; font: 600 14px var(--font-sans), sans-serif; color: var(--text); text-align: left; cursor: pointer; }
+.tpl-list button:hover { background: var(--surface-2); }
+.tpl-list button.on { background: #fff; box-shadow: var(--shadow-sm); color: var(--midnight); }
+.tpl-group { display: block; margin: 12px 12px 4px; font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-ink); }
+.tpl-pick-mobile { display: none; }
+.tpl-editor { display: grid; gap: 14px; }
+.tpl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.tpl-head h2 { margin: 0 0 2px; font-size: 18px; color: var(--midnight); }
+.tpl-head p { margin: 0; }
+.tab-soon { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.tpl-editor textarea { font-family: var(--font-sans), sans-serif; line-height: 1.5; }
+.tpl-vars { display: grid; gap: 6px; }
+.var-chip { font-family: ui-monospace, Consolas, monospace; font-size: 12px; cursor: pointer; }
+.var-chip:hover:not(:disabled) { border-color: var(--gold); background: var(--gold-soft); }
+.tpl-sample { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.tpl-sample.email { background: #fff; border-top: 3px solid var(--navy); }
+.tpl-sample strong { display: block; margin-bottom: 6px; color: var(--midnight); }
+.tpl-sample p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tpl-preview .section-title { display: block; margin-bottom: 8px; }
+.tpl-preview > p { margin: 6px 0 0; }
+/* Platform: school administrators */
+.admin-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.admin-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
+.admin-main { display: grid; gap: 2px; min-width: 0; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-email-form { flex: 1 1 100%; }
+@media (max-width: 860px) {
+  .tpl-layout { grid-template-columns: 1fr; }
+  .tpl-list ul { display: none; }
+  .tpl-pick-mobile { display: block; }
+  .tpl-pick-mobile select { width: 100%; }
+}
+@media (max-width: 560px) {
+  .step-item { flex-wrap: wrap; }
+  .wf-select { min-width: 0; width: 100%; }
+  .wf-without { width: 100%; }
+  .kv.compact { grid-template-columns: 1fr; }
+}

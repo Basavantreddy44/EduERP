@@ -1,11 +1,15 @@
 import { EntitlementsService } from './entitlements.service';
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { hash } from '@node-rs/argon2';
-import { CORE_MODULES, EDITIONS, EditionCode, MODULES, SYSTEM_ROLES, ChangeEditionInput, CreateTenantInput, editionModules } from '@eduerp/shared';
+import { CORE_MODULES, EDITIONS, EditionCode, MODULES, SYSTEM_ROLES, ChangeAdminEmailInput, ChangeEditionInput, CreateTenantInput, editionModules } from '@eduerp/shared';
 import type { Tx } from '../../common/prisma.service';
 import { Db } from '../../common/prisma.service';
 import { AuditService } from '../../common/audit.service';
-import { Conflict, NotFound } from '../../common/problem';
+import { OutboxService } from '../../common/outbox.service';
+import { AppError, Conflict, NotFound } from '../../common/problem';
+import { ACCOUNT_EVENTS } from '../auth/account-links.service';
+
+const ADMIN_ROLE = 'INSTITUTION_ADMIN';
 import type { AuthContext } from '../../common/auth-context';
 import type { ClientInfo } from '../../common/decorators';
 
@@ -19,6 +23,7 @@ export class TenantsService {
   constructor(
     private readonly db: Db,
     private readonly audit: AuditService,
+    private readonly outbox: OutboxService,
   ) {}
 
   list(edition?: string) {
@@ -148,6 +153,88 @@ export class TenantsService {
       const after = await tx.tenant.update({ where: { id }, data: { status, billingHold: false, updatedBy: auth.userId }, select: TENANT_FIELDS });
       await this.audit.log(tx, { tenantId: id, userId: auth.userId, action: 'STATUS_CHANGE', entityType: 'TENANT', entityId: id, oldValues: { status: before.status }, newValues: { status }, reason }, client);
       return after;
+    });
+  }
+
+  // ───────────── School administrators (Phase 23A) ─────────────
+
+  /** The institution's administrators (Institution Admin role), for support. Never shows a password. */
+  async admins(id: string) {
+    return this.db.run({ isPlatform: true, tenantId: id }, async (tx) => {
+      if (!(await tx.tenant.findUnique({ where: { id }, select: { id: true } }))) throw NotFound('Institution');
+      const roles = await tx.userRole.findMany({
+        where: { role: { code: ADMIN_ROLE } },
+        select: { campusId: true, campus: { select: { name: true } }, user: { select: { id: true, fullName: true, email: true, passwordHash: true, status: true, lastLoginAt: true, lockedUntil: true, platformRole: true } } },
+      });
+      const members = await tx.userTenant.findMany({ where: { userId: { in: roles.map((r) => r.user.id) } }, select: { userId: true, status: true } });
+      const byUser = new Map<string, { user: (typeof roles)[number]['user']; campuses: string[]; all: boolean }>();
+      for (const r of roles) {
+        const e = byUser.get(r.user.id) ?? { user: r.user, campuses: [], all: false };
+        if (r.campusId) e.campuses.push(r.campus?.name ?? '');
+        else e.all = true;
+        byUser.set(r.user.id, e);
+      }
+      return [...byUser.values()]
+        .filter((e) => members.some((m) => m.userId === e.user.id && m.status === 'ACTIVE'))
+        .map(({ user: u, campuses, all }) => ({
+          userId: u.id, fullName: u.fullName, email: u.email, hasPassword: !!u.passwordHash, status: u.status, lastLoginAt: u.lastLoginAt,
+          locked: !!u.lockedUntil && u.lockedUntil > new Date(), scope: all ? 'ALL' : campuses.join(', '),
+        }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    });
+  }
+
+  /** The person must be an active administrator of this institution. */
+  private async adminOf(tx: Tx, tenantId: string, userId: string) {
+    const ok = await tx.userRole.findFirst({ where: { userId, role: { code: ADMIN_ROLE } }, select: { id: true } });
+    const member = await tx.userTenant.findUnique({ where: { tenantId_userId: { tenantId, userId } }, select: { status: true } });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true, passwordHash: true, status: true, platformRole: true } });
+    if (!ok || member?.status !== 'ACTIVE' || !user) throw NotFound('Administrator');
+    return user;
+  }
+
+  /**
+   * Sends the administrator a password link by email: a reset link, or a set-up link if they never set a
+   * password. The platform never sees or sets the password (Phase 23A).
+   */
+  async adminPasswordLink(tenantId: string, userId: string, auth: AuthContext, client: ClientInfo) {
+    return this.db.run({ isPlatform: true, tenantId }, async (tx) => {
+      const user = await this.adminOf(tx, tenantId, userId);
+      if (!user.email) throw Conflict('no-email', 'This administrator has no email address. Change the email first.');
+      if (user.status === 'DISABLED') throw Conflict('user-disabled', 'This person is switched off');
+      const recent = await tx.authToken.count({ where: { userId, createdAt: { gt: new Date(Date.now() - 3_600_000) } } });
+      if (recent >= 3) throw Conflict('too-many-links', 'Three links were sent in the last hour. Ask them to use the newest one or try again later.');
+      if (user.passwordHash) await this.outbox.add(tx, { tenantId: null, eventType: ACCOUNT_EVENTS.PASSWORD_RESET, aggregateType: 'USER', aggregateId: userId, payload: { userId } });
+      else await this.outbox.add(tx, { tenantId, eventType: ACCOUNT_EVENTS.INVITE, aggregateType: 'USER', aggregateId: userId, payload: { userId, invitedBy: auth.userId } });
+      const kind = user.passwordHash ? 'RESET' : 'SET_UP';
+      await this.audit.log(tx, { tenantId, userId: auth.userId, action: 'UPDATE', entityType: 'USER', entityId: userId, newValues: { passwordLinkSent: kind, by: 'PLATFORM' } }, client);
+      return { sent: true, kind, email: user.email };
+    });
+  }
+
+  /**
+   * Changes an administrator's sign-in email when the old one cannot be used (Phase 23A). Only for a person
+   * who belongs to this institution alone and is not platform staff (the email is their identity everywhere).
+   * Signs them out everywhere, sends a password link to the new address and a notice to the old one.
+   */
+  async changeAdminEmail(tenantId: string, userId: string, input: ChangeAdminEmailInput, auth: AuthContext, client: ClientInfo) {
+    // Memberships of the person in every institution are only visible in their own context.
+    const memberships = await this.db.run({ userId }, (tx) => tx.userTenant.count({ where: { userId, status: { not: 'REMOVED' } } }));
+    return this.db.run({ isPlatform: true, tenantId, loginIdentifier: input.email }, async (tx) => {
+      const user = await this.adminOf(tx, tenantId, userId);
+      if (user.platformRole) throw Conflict('platform-user', 'This person is EduERP staff; their email cannot be changed here');
+      if (memberships > 1) throw Conflict('shared-user', 'This person also works in another institution. Their email can only be changed by them.');
+      if (user.email === input.email) throw Conflict('same-email', 'That is already their email');
+      const taken = await tx.user.findUnique({ where: { email: input.email }, select: { id: true } });
+      if (taken) throw new AppError(HttpStatus.CONFLICT, 'email-taken', 'Another person already signs in with this email', [{ field: 'email', message: 'Another person already signs in with this email' }]);
+      await tx.user.update({ where: { id: userId }, data: { email: input.email, failedLoginCount: 0, lockedUntil: null } });
+      await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.authToken.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } });
+      if (user.email) await this.outbox.add(tx, { tenantId: null, eventType: ACCOUNT_EVENTS.EMAIL_CHANGED, aggregateType: 'USER', aggregateId: userId, payload: { userId, oldEmail: user.email } });
+      if (user.passwordHash) await this.outbox.add(tx, { tenantId: null, eventType: ACCOUNT_EVENTS.PASSWORD_RESET, aggregateType: 'USER', aggregateId: userId, payload: { userId } });
+      else await this.outbox.add(tx, { tenantId, eventType: ACCOUNT_EVENTS.INVITE, aggregateType: 'USER', aggregateId: userId, payload: { userId, invitedBy: auth.userId } });
+      await this.audit.log(tx, { tenantId, userId: auth.userId, action: 'UPDATE', entityType: 'USER', entityId: userId, oldValues: { email: user.email }, newValues: { email: input.email, signedOut: true, passwordLinkSent: true, by: 'PLATFORM' }, reason: input.reason }, client);
+      return { userId, email: input.email, passwordLinkSent: true, oldNotified: !!user.email };
     });
   }
 }

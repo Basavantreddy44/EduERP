@@ -38,6 +38,7 @@ const NAV: { section: MessageKey; items: NavItem[] }[] = [
     items: [
       { href: '/admissions/enquiries', label: 'nav.enquiries', icon: 'phone', permission: PERMISSIONS.ADM_ENQUIRY_MANAGE, module: 'ADMISSIONS' },
       { href: '/admissions/applications', label: 'nav.applications', icon: 'clipboard', permission: PERMISSIONS.ADM_APPLICATION_MANAGE, module: 'ADMISSIONS' },
+      { href: '/admissions/steps', label: 'nav.admissionSteps', icon: 'check', permission: PERMISSIONS.ADM_APPLICATION_MANAGE, module: 'ADMISSIONS' },
     ],
   },
   {
@@ -232,6 +233,8 @@ const NAV: { section: MessageKey; items: NavItem[] }[] = [
       { href: '/imports', label: 'nav.imports', icon: 'upload', anyOf: [PERMISSIONS.ORG_ACADEMIC_MANAGE, PERMISSIONS.IAM_USER_INVITE] },
       { href: '/settings/institution', label: 'nav.institutionProfile', icon: 'building', permission: PERMISSIONS.ORG_SETTINGS_READ },
       { href: '/settings/billing', label: 'nav.subscription', icon: 'receipt', permission: PERMISSIONS.ORG_BILLING },
+      { href: '/settings/approvals', label: 'nav.approvalWorkflows', icon: 'approvals', permission: PERMISSIONS.APPROVALS_RULE_MANAGE },
+      { href: '/settings/templates', label: 'nav.messageTemplates', icon: 'mail', permission: PERMISSIONS.ORG_SETTINGS_READ },
       { href: '/settings', label: 'nav.settings', icon: 'settings', permission: PERMISSIONS.ORG_SETTINGS_READ },
     ],
   },

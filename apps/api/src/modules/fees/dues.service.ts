@@ -190,10 +190,16 @@ export class FeeDuesService {
       await this.db.run(this.ctx(auth), async (tx) => {
         if (!skip) {
           const lines = nd.openBills.map((b) => `• ${b.description} (${b.invoiceNo}${b.openingYearLabel || !b.academicYear.isCurrent ? `, ${b.openingYearLabel ?? b.academicYear.name}` : ''}) — ${formatINR(paise(b.balanceAmount))}, due ${iso(b.dueDate)}`).join('\n');
-          await this.notifications.emailExternal(tx, {
-            tenantId: s.tenantId, senderUserId: auth.userId, to: main!.guardian.email!, eventCode: 'FEE_REMINDER', entityType: 'STUDENT', entityId: s.id,
-            subject: `${school}: fees due for ${s.firstName} ${s.lastName ?? ''}`.trim(),
-            body: `Dear ${main!.guardian.name},\n\nThis is a reminder that ${formatINR(balance)} is due for ${s.firstName} ${s.lastName ?? ''} (${s.admissionNo})${toPaise(nd.overdue) ? `, of which ${formatINR(toPaise(nd.overdue))} is past its due date` : ''}:\n\n${lines}\n\n${url ? `Pay securely online: ${url}\n\n` : ''}You can also pay at the school office. Please ignore this message if you have already paid.\n\n${school}`,
+          // Worded by the school's template "Fee reminder" (Phase 23A); the standard text is the one used before.
+          const kn = (await tx.setting.findFirst({ where: { settingKey: 'general.default_language', OR: [{ campusId: s.campusId }, { campusId: null }] }, orderBy: { campusId: { sort: 'asc', nulls: 'last' } }, select: { settingValue: true } }))?.settingValue === 'kn';
+          const overdue = toPaise(nd.overdue);
+          await this.notifications.emailParent(tx, {
+            tenantId: s.tenantId, campusId: s.campusId, senderUserId: auth.userId, to: main!.guardian.email!, eventCode: 'FEE_REMINDER', entityType: 'STUDENT', entityId: s.id,
+            vars: {
+              guardian: main!.guardian.name, student: `${s.firstName} ${s.lastName ?? ''}`.trim(), admissionNo: s.admissionNo, balance: formatINR(balance), bills: lines, school,
+              overdueNote: overdue ? (kn ? `, ಅದರಲ್ಲಿ ${formatINR(overdue)} ಗಡುವು ಮೀರಿದೆ` : `, of which ${formatINR(overdue)} is past its due date`) : '',
+              payLine: url ? `${kn ? 'ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ಪಾವತಿಸಿ' : 'Pay securely online'}: ${url}\n\n` : '',
+            },
           });
         }
         await tx.feeReminder.create({ data: { tenantId: s.tenantId, studentId: s.id, sentTo: skip ? null : main!.guardian.email, amount: fromPaise(balance), linkId, status: skip ? 'SKIPPED' : 'SENT', note: skip, createdBy: auth.userId } });

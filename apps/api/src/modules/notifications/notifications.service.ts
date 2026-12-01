@@ -1,8 +1,13 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { Channel, Language, NOTIFICATION_EVENTS, NotificationEventCode, PutPreferenceInput, renderTemplate } from '@eduerp/shared';
+import {
+  Channel, DEFAULT_TEMPLATES, EDITABLE_CHANNELS, Language, NOTIFICATION_EVENTS, NotificationEvent, NotificationEventCode, PutPreferenceInput, PutTemplateInput,
+  SETTINGS_BY_KEY, renderTemplate, templateEditable, unknownPlaceholders,
+} from '@eduerp/shared';
 import { Db, Tx } from '../../common/prisma.service';
 import { OutboxService, EVENTS } from '../../common/outbox.service';
 import type { AuthContext } from '../../common/auth-context';
+import type { ClientInfo } from '../../common/decorators';
+import { AuditService } from '../../common/audit.service';
 import { AppError, NotFound } from '../../common/problem';
 
 export interface NotifyRequest {
@@ -26,6 +31,19 @@ function pickTemplate(all: Tpl[], channel: Channel, lang: Language): Tpl | undef
   return undefined;
 }
 
+/** Standard texts that are not in the database yet (added after the database was seeded) come from the code. */
+function standardTemplates(eventCode: string, inDb: { tenantId: string | null; channel: string; language: string }[]): Tpl[] {
+  return DEFAULT_TEMPLATES.filter((d) => d.eventCode === eventCode && !inDb.some((r) => r.tenantId === null && r.channel === d.channel && r.language === d.language))
+    .map((d) => ({ tenantId: null, channel: d.channel, language: d.language, subject: d.subject, body: d.body }));
+}
+
+/** The school's language for a campus (setting general.default_language: campus → institution → default). */
+async function schoolLanguage(tx: Tx, campusId: string | null): Promise<Language> {
+  const rows = await tx.setting.findMany({ where: { settingKey: 'general.default_language', OR: [{ campusId: null }, ...(campusId ? [{ campusId }] : [])] }, select: { campusId: true, settingValue: true } });
+  const v = (campusId ? rows.find((r) => r.campusId === campusId) : undefined)?.settingValue ?? rows.find((r) => r.campusId === null)?.settingValue ?? SETTINGS_BY_KEY['general.default_language']!.defaultValue;
+  return v === 'kn' ? 'kn' : 'en';
+}
+
 /**
  * Notifications core. `notify` runs inside the caller's (tenant) transaction:
  *  - IN_APP: always written to the recipient's inbox.
@@ -37,6 +55,7 @@ export class NotificationsService {
   constructor(
     private readonly db: Db,
     private readonly outbox: OutboxService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -54,6 +73,89 @@ export class NotificationsService {
       payload: { deliveryId: d.id, to: req.to, subject: req.subject.slice(0, 200), body: req.body, language: 'en' }, dedupeKey: `delivery:${d.id}`,
     });
     return d.id;
+  }
+
+  /**
+   * An email to a parent worded by the school's template (or the standard text) in the school's
+   * language for that campus (Phase 23A). Same recording and sending as `emailExternal`.
+   */
+  async emailParent(tx: Tx, req: { tenantId: string; campusId: string | null; senderUserId: string; to: string; eventCode: 'ATTENDANCE_ABSENT' | 'FEE_REMINDER' | 'PAYMENT_LINK'; vars: Record<string, string>; entityType?: string; entityId?: string }) {
+    const lang = await schoolLanguage(tx, req.campusId);
+    const own = await tx.notificationTemplate.findMany({ where: { eventCode: req.eventCode, channel: 'EMAIL', isActive: true }, select: { tenantId: true, channel: true, language: true, subject: true, body: true } });
+    const tpl = pickTemplate([...own, ...standardTemplates(req.eventCode, own)], 'EMAIL', lang)!;
+    return this.emailExternal(tx, {
+      tenantId: req.tenantId, senderUserId: req.senderUserId, to: req.to, eventCode: req.eventCode, entityType: req.entityType, entityId: req.entityId,
+      subject: renderTemplate(tpl.subject ?? NOTIFICATION_EVENTS[req.eventCode].label, req.vars).slice(0, 200),
+      body: renderTemplate(tpl.body, req.vars),
+    });
+  }
+
+  // ───────────── Message templates (Phase 23A) ─────────────
+
+  /** Every message the school can word: the standard text and the school's own, per channel and language. */
+  templates(auth: AuthContext) {
+    return this.db.run(this.ctx(auth), async (tx) => {
+      const rows = await tx.notificationTemplate.findMany({ where: { isActive: true }, select: { tenantId: true, eventCode: true, channel: true, language: true, subject: true, body: true, updatedAt: true } });
+      return Object.values(NOTIFICATION_EVENTS)
+        .filter((e) => templateEditable(e.code))
+        .map((e) => {
+          const ev = e as NotificationEvent;
+          const mine = rows.filter((r) => r.eventCode === e.code);
+          const std = [...mine.filter((r) => r.tenantId === null), ...standardTemplates(e.code, mine)];
+          const channels = (ev.channels as Channel[]).filter((c) => EDITABLE_CHANNELS.includes(c));
+          return {
+            eventCode: e.code, label: e.label, variables: ev.variables, parentEmail: !!ev.parentEmail, mandatory: ev.mandatory,
+            texts: channels.flatMap((channel) => (['en', 'kn'] as Language[]).map((language) => {
+              const s = std.find((t) => t.channel === channel && t.language === language);
+              const o = mine.find((t) => t.tenantId !== null && t.channel === channel && t.language === language);
+              return {
+                channel, language,
+                standard: { subject: s?.subject ?? (channel === 'IN_APP' ? e.label : null), body: s?.body ?? '' },
+                own: o ? { subject: o.subject, body: o.body, updatedAt: o.updatedAt } : null,
+              };
+            })),
+          };
+        });
+    });
+  }
+
+  private checkTemplateKey(eventCode: string, channel: string, language: string) {
+    if (!templateEditable(eventCode)) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'template-fixed', 'This message cannot be reworded');
+    const ev = NOTIFICATION_EVENTS[eventCode as NotificationEventCode] as NotificationEvent;
+    if (!EDITABLE_CHANNELS.includes(channel as Channel) || !ev.channels.includes(channel as Channel)) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'template-channel', `${ev.label} is not sent by ${channel}`);
+    if (!['en', 'kn'].includes(language)) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'template-language', 'Language must be English or Kannada');
+    return ev;
+  }
+
+  async putTemplate(eventCode: string, channel: string, language: string, input: PutTemplateInput, auth: AuthContext, client: ClientInfo) {
+    const ev = this.checkTemplateKey(eventCode, channel, language);
+    const unknown = unknownPlaceholders(`${input.subject ?? ''} ${input.body}`, ev.variables);
+    if (unknown.length) {
+      throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'template-placeholder', `This message cannot use ${unknown.map((u) => `{{${u}}}`).join(', ')}`, [{ field: 'body', message: `Not available in this message: ${unknown.map((u) => `{{${u}}}`).join(', ')}` }]);
+    }
+    if (channel === 'EMAIL' && !input.subject) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'validation-failed', 'An email needs a subject', [{ field: 'subject', message: 'An email needs a subject' }]);
+    return this.db.run(this.ctx(auth), async (tx) => {
+      const before = await tx.notificationTemplate.findFirst({ where: { tenantId: auth.tenantId!, eventCode, channel, language } });
+      const data = { subject: input.subject ?? null, body: input.body, isActive: true, updatedBy: auth.userId };
+      const row = before
+        ? await tx.notificationTemplate.update({ where: { id: before.id }, data })
+        : await tx.notificationTemplate.create({ data: { ...data, tenantId: auth.tenantId!, eventCode, channel, language, createdBy: auth.userId } });
+      await this.audit.log(tx, { tenantId: auth.tenantId!, userId: auth.userId, action: before ? 'UPDATE' : 'CREATE', entityType: 'NOTIFICATION_TEMPLATE', entityId: row.id, oldValues: before ? { subject: before.subject, body: before.body } : undefined, newValues: { eventCode, channel, language, subject: row.subject, body: row.body } }, client);
+      return { eventCode, channel, language, own: { subject: row.subject, body: row.body, updatedAt: row.updatedAt } };
+    });
+  }
+
+  /** Back to the standard text: the school's own wording is removed (kept in the audit log). */
+  async resetTemplate(eventCode: string, channel: string, language: string, auth: AuthContext, client: ClientInfo) {
+    this.checkTemplateKey(eventCode, channel, language);
+    return this.db.run(this.ctx(auth), async (tx) => {
+      const before = await tx.notificationTemplate.findFirst({ where: { tenantId: auth.tenantId!, eventCode, channel, language } });
+      if (before) {
+        await tx.notificationTemplate.delete({ where: { id: before.id } });
+        await this.audit.log(tx, { tenantId: auth.tenantId!, userId: auth.userId, action: 'DELETE', entityType: 'NOTIFICATION_TEMPLATE', entityId: before.id, oldValues: { eventCode, channel, language, subject: before.subject, body: before.body } }, client);
+      }
+      return { eventCode, channel, language, own: null };
+    });
   }
 
   async notify(tx: Tx, req: NotifyRequest): Promise<{ notificationIds: string[] }> {
@@ -141,7 +243,7 @@ export class NotificationsService {
   preferences(auth: AuthContext) {
     return this.db.run(this.ctx(auth), async (tx) => {
       const rows = await tx.notificationPreference.findMany({ where: { userId: auth.userId }, select: { eventCode: true, channel: true, isEnabled: true } });
-      return Object.values(NOTIFICATION_EVENTS).flatMap((e) =>
+      return Object.values(NOTIFICATION_EVENTS).filter((e) => !(e as NotificationEvent).parentEmail).flatMap((e) =>
         (e.channels as readonly Channel[])
           .filter((c) => c !== 'IN_APP')
           .map((channel) => ({

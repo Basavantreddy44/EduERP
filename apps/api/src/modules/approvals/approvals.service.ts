@@ -1,12 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@eduerp/db';
-import { APPROVAL_ENTITY_LABELS, ApprovalActionInput, ApprovalEntityType, CreateApprovalRuleInput, PERMISSIONS } from '@eduerp/shared';
+import {
+  APPROVAL_ALWAYS_WAIT, APPROVAL_ENTITY_LABELS, APPROVAL_ENTITY_TYPES, ApprovalActionInput, ApprovalEntityType, ApprovalTypeSettingInput, CreateApprovalRuleInput, PERMISSIONS,
+} from '@eduerp/shared';
 import { Db, Tx } from '../../common/prisma.service';
 import { AuditService } from '../../common/audit.service';
 import { EVENTS, OutboxService } from '../../common/outbox.service';
 import { AuthContext, canAccessCampus, scopeFor } from '../../common/auth-context';
-import { Conflict, Forbidden, NotFound } from '../../common/problem';
+import { AppError, Conflict, Forbidden, NotFound } from '../../common/problem';
 import type { ClientInfo } from '../../common/decorators';
+
+/** Types shown on the workflows screen: OUTPASS is approved by the parent (not this engine), TEST is for tests. */
+const SCREEN_TYPES: ApprovalEntityType[] = APPROVAL_ENTITY_TYPES.filter((t) => t !== 'OUTPASS' && t !== 'TEST');
+/** Types whose requests carry an amount, so rules can start "from an amount". */
+const AMOUNT_TYPES: ApprovalEntityType[] = ['CONCESSION', 'REFUND', 'HOSTEL_DAMAGE', 'VENDOR_BILL', 'VENDOR_PAYMENT', 'ACCOUNT_VOUCHER', 'PURCHASE_ORDER', 'PAYROLL_RUN', 'STAFF_LOAN', 'DISCIPLINE_FINE', 'PURCHASE_REQUEST', 'STOCK_ADJUSTMENT', 'LAB_BREAKAGE'];
 
 export interface SubmitApproval {
   tenantId: string;
@@ -77,6 +84,58 @@ export class ApprovalsService {
     );
   }
 
+  /**
+   * The approval workflows screen (Phase 23A): every type with its rules, what happens without an
+   * approver, and the roles and campuses to choose from.
+   */
+  workflows(auth: AuthContext) {
+    const scope = scopeFor(auth, PERMISSIONS.APPROVALS_RULE_MANAGE)!;
+    return this.db.run(this.ctx(auth), async (tx) => {
+      const [rules, settings, roles, campuses] = await Promise.all([
+        tx.approvalRule.findMany({
+          where: { isActive: true, entityType: { in: [...SCREEN_TYPES] } },
+          orderBy: [{ entityType: 'asc' }, { campusId: 'asc' }, { levelNo: 'asc' }, { minAmount: 'asc' }],
+          select: { id: true, entityType: true, campusId: true, minAmount: true, levelNo: true, approverRole: { select: { id: true, name: true } } },
+        }),
+        tx.approvalTypeSetting.findMany({ select: { entityType: true, withoutRule: true } }),
+        tx.role.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, code: true } }),
+        tx.campus.findMany({ where: { status: 'ACTIVE', ...(scope.all ? {} : { id: { in: scope.campusIds } }) }, orderBy: { name: 'asc' }, select: { id: true, name: true } }),
+      ]);
+      return {
+        canSetInstitution: scope.all,
+        roles, campuses,
+        types: SCREEN_TYPES.map((entityType) => {
+          const alwaysWait = APPROVAL_ALWAYS_WAIT.includes(entityType);
+          return {
+            entityType, label: APPROVAL_ENTITY_LABELS[entityType], alwaysWait, hasAmount: AMOUNT_TYPES.includes(entityType),
+            withoutRule: alwaysWait ? 'WAIT' : settings.find((s) => s.entityType === entityType)?.withoutRule ?? 'PROCEED',
+            rules: rules.filter((r) => r.entityType === entityType && (r.campusId === null || canAccessCampus(scope, r.campusId)))
+              .map((r) => ({ id: r.id, campusId: r.campusId, minAmount: r.minAmount === null ? null : Number(r.minAmount), levelNo: r.levelNo, role: r.approverRole })),
+          };
+        }),
+      };
+    });
+  }
+
+  /** What happens to a type when no approver is set. Institution-wide; the money types cannot change. */
+  async setWithoutRule(entityType: string, input: ApprovalTypeSettingInput, auth: AuthContext, client: ClientInfo) {
+    if (!SCREEN_TYPES.includes(entityType as ApprovalEntityType)) throw NotFound('Approval type');
+    const type = entityType as ApprovalEntityType;
+    if (APPROVAL_ALWAYS_WAIT.includes(type)) throw new AppError(HttpStatus.UNPROCESSABLE_ENTITY, 'always-wait', `${APPROVAL_ENTITY_LABELS[type]}s always wait for an approver`);
+    if (!scopeFor(auth, PERMISSIONS.APPROVALS_RULE_MANAGE)!.all) throw Forbidden('scope-insufficient', 'Only institution-wide users can change this');
+    return this.db.run(this.ctx(auth), async (tx) => {
+      const tenantId = auth.tenantId!;
+      const before = await tx.approvalTypeSetting.findUnique({ where: { tenantId_entityType: { tenantId, entityType: type } } });
+      const row = await tx.approvalTypeSetting.upsert({
+        where: { tenantId_entityType: { tenantId, entityType: type } },
+        update: { withoutRule: input.withoutRule, updatedBy: auth.userId },
+        create: { tenantId, entityType: type, withoutRule: input.withoutRule, createdBy: auth.userId },
+      });
+      await this.audit.log(tx, { tenantId, userId: auth.userId, action: 'UPDATE', entityType: 'APPROVAL_TYPE_SETTING', entityId: row.id, oldValues: { entityType: type, withoutRule: before?.withoutRule ?? 'PROCEED' }, newValues: { entityType: type, withoutRule: row.withoutRule } }, client);
+      return { entityType: type, withoutRule: row.withoutRule };
+    });
+  }
+
   async createRule(input: CreateApprovalRuleInput, auth: AuthContext, client: ClientInfo) {
     const scope = scopeFor(auth, PERMISSIONS.APPROVALS_RULE_MANAGE)!;
     const campusId = input.campusId ?? null;
@@ -135,7 +194,16 @@ export class ApprovalsService {
       select: { campusId: true, minAmount: true, levelNo: true, approverRoleId: true },
     });
     const steps = resolveRoute(rules, req.campusId ?? null, req.amount ?? null);
-    if (!steps.length) return null;
+    if (!steps.length) {
+      // No approver set: the money types are refused by their callers; other types follow the school's choice (Phase 23A).
+      if (!APPROVAL_ALWAYS_WAIT.includes(req.entityType)) {
+        const s = await tx.approvalTypeSetting.findUnique({ where: { tenantId_entityType: { tenantId: req.tenantId, entityType: req.entityType } }, select: { withoutRule: true } });
+        if (s?.withoutRule === 'WAIT') {
+          throw Conflict('approval-rule-missing', `No one is set up to approve this yet (${APPROVAL_ENTITY_LABELS[req.entityType].toLowerCase()}). Ask the administrator to set it up under Settings → Approval workflows.`);
+        }
+      }
+      return null;
+    }
 
     const open = await tx.approvalRequest.findFirst({ where: { entityType: req.entityType, entityId: req.entityId, status: 'PENDING' }, select: { id: true } });
     if (open) throw Conflict('approval-already-open', 'This record already has an approval in progress');

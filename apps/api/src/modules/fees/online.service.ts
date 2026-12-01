@@ -89,10 +89,10 @@ export class FeeOnlineService implements OnModuleInit {
         const main = await tx.studentGuardian.findFirst({ where: { studentId: s.id, isPrimary: true }, select: { guardian: { select: { name: true, email: true } } } });
         if (!main?.guardian.email) throw Conflict('no-parent-email', 'The main contact has no email address. Copy the link and send it another way.');
         const school = (await tx.tenant.findUnique({ where: { id: s.tenantId }, select: { name: true } }))?.name ?? 'School';
-        await this.notifications.emailExternal(tx, {
-          tenantId: s.tenantId, senderUserId: auth.userId, to: main.guardian.email, eventCode: 'PAYMENT_LINK', entityType: 'PAYMENT_LINK', entityId: link.id,
-          subject: `${school}: fee payment for ${s.firstName} ${s.lastName ?? ''}`.trim(),
-          body: `Dear ${main.guardian.name},\n\nFees of ${formatINR(duePaise)} are due for ${s.firstName} ${s.lastName ?? ''} (${s.admissionNo}).\n\nPay securely online (UPI, card or net banking):\n${url}\n\nThis link works until ${link.expiresAt.toDateString()}. A receipt is shown as soon as the payment is confirmed.\n\n${school}`,
+        // Worded by the school's template "Online payment link" (Phase 23A); the standard text is the one used before.
+        await this.notifications.emailParent(tx, {
+          tenantId: s.tenantId, campusId: s.campusId, senderUserId: auth.userId, to: main.guardian.email, eventCode: 'PAYMENT_LINK', entityType: 'PAYMENT_LINK', entityId: link.id,
+          vars: { guardian: main.guardian.name, student: `${s.firstName} ${s.lastName ?? ''}`.trim(), admissionNo: s.admissionNo, amount: formatINR(duePaise), url, until: link.expiresAt.toDateString(), school },
         });
         sentTo = main.guardian.email;
         await tx.paymentLink.update({ where: { id: link.id }, data: { sentTo } });

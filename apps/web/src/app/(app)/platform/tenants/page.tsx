@@ -9,6 +9,7 @@ import { apiErrors, FieldErrors, validate } from '@/lib/form';
 import { Icon } from '@/components/Icon';
 import { Field, Modal } from '@/components/Modal';
 import { EmptyState, PageHeader, SkeletonRows, StatusBadge, useToast } from '@/components/ui';
+import { PlatformAdmins } from '@/components/PlatformAdmins';
 
 interface Tenant { id: string; name: string; slug: string; institutionType: string; city: string | null; status: string; edition: EditionCode; createdAt: string }
 interface EditionPreview { from: EditionCode; to: EditionCode; followsPlan: boolean; switchOn: { code: string; name: string }[]; switchOff: { code: string; name: string }[]; rolesAdded: { code: string; name: string }[] }
@@ -381,6 +382,8 @@ export default function PlatformTenants() {
                 {!edPreview && edError && <p className="err">{edError}</p>}
               </div>
             )}
+
+            {managing && <PlatformAdmins tenantId={managing.id} canChange={isSuper} />}
 
             {isSuper && managing && (
               <div className="danger-zone">

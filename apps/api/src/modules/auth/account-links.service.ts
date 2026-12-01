@@ -7,7 +7,7 @@ import { OutboxService } from '../../common/outbox.service';
 import { AppError } from '../../common/problem';
 import { config } from '../../config';
 
-export const ACCOUNT_EVENTS = { PASSWORD_RESET: 'auth.password_reset', INVITE: 'auth.invite' } as const;
+export const ACCOUNT_EVENTS = { PASSWORD_RESET: 'auth.password_reset', INVITE: 'auth.invite', EMAIL_CHANGED: 'auth.email_changed' } as const;
 export const RESET_TTL_MINUTES = 60;
 export const INVITE_TTL_DAYS = 7;
 const RESETS_PER_HOUR = 3;

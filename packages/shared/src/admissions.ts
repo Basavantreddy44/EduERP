@@ -126,3 +126,35 @@ export const applicationQuerySchema = z.object({
   campusId: z.string().uuid().optional(),
   academicYearId: z.string().uuid().optional(),
 });
+
+// ───────────── Admission steps (Phase 23A) ─────────────
+
+export const ADMISSION_STEP_KINDS = ['TEST', 'INTERVIEW', 'DOCUMENTS', 'OTHER'] as const;
+export const STEP_RESULTS = ['PASSED', 'NOT_PASSED', 'ABSENT'] as const;
+const score = z.number().nonnegative().max(9999).multipleOf(0.01);
+
+const stepFields = z.object({
+  name: z.string().trim().min(2).max(80),
+  kind: z.enum(ADMISSION_STEP_KINDS).default('OTHER'),
+  campusId: z.string().uuid().nullable().optional(),
+  programLevelIds: z.array(z.string().uuid()).max(100).default([]),
+  maxScore: score.positive().nullable().optional(),
+  passScore: score.nullable().optional(),
+  isRequired: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(999).default(0),
+});
+const scoresFit = (v: { maxScore?: number | null; passScore?: number | null }) => v.passScore == null || (v.maxScore != null && v.passScore <= v.maxScore);
+export const admissionStepSchema = stepFields.refine(scoresFit, { message: 'The pass mark needs a maximum score and cannot be above it', path: ['passScore'] });
+export type AdmissionStepInput = z.infer<typeof admissionStepSchema>;
+export const updateAdmissionStepSchema = stepFields.partial().extend({ isActive: z.boolean().optional() }).refine(scoresFit, { message: 'The pass mark needs a maximum score and cannot be above it', path: ['passScore'] });
+export type UpdateAdmissionStepInput = z.infer<typeof updateAdmissionStepSchema>;
+
+export const stepResultSchema = z
+  .object({
+    result: z.enum(STEP_RESULTS),
+    score: score.nullable().optional(),
+    heldOn: isoDate,
+    remarks: z.string().trim().max(300).optional().nullable(),
+  })
+  .refine((v) => v.result !== 'ABSENT' || v.score == null, { message: 'No score for an absent applicant', path: ['score'] });
+export type StepResultInput = z.infer<typeof stepResultSchema>;

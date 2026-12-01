@@ -88,3 +88,10 @@ export const pageQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   search: z.string().trim().max(100).optional(),
 });
+
+// ───────────── Platform: school administrators (Phase 23A) ─────────────
+export const changeAdminEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(150),
+  reason: z.string().trim().min(5, 'Give a reason (at least 5 characters)').max(300),
+});
+export type ChangeAdminEmailInput = z.infer<typeof changeAdminEmailSchema>;

@@ -577,6 +577,19 @@ Acceptance: **AC126** RTE seats cannot be exceeded and RTE students get the auto
 
 Acceptance: **AC129** consent is recorded per child with the notice version and withdrawal works and is followed; **AC130** data requests move through the queue with due dates, a see-my-data file holds only that person's data, corrections apply only after review; **AC131** the clean-up clears only records past their retention, needs approval, keeps money records and is audited.
 
+### 2y.5 Phase 23A — Configurable workflows and templates: build plan (owner, 2026-12-01) — ✅ complete 2026-12-01
+
+A check of what is hardcoded and what each school can set (2026-12-01) found four things to make configurable before go-live; the owner asked for all four. It runs before Phase 24.
+
+| Step | Scope |
+|---|---|
+| **C1 Approval workflows screen** | Settings → **Approval workflows**: for each of the approval types, the levels (up to 5), the approving role per level, the campus (or all) and the "from amount"; add and remove rules (audited). The engine and API exist (G-12); only the screen was missing. **When no approver is set**, each type now has a choice: *go ahead without approval* (today's behaviour) or *wait — refuse until an approver is set*. Concessions, refunds and payroll runs are always "wait" and cannot be changed |
+| **C2 Message templates** | Settings → **Message templates**: every message EduERP sends, per channel (in-app, email; SMS / WhatsApp "Coming soon") and language (English, Kannada): the school's own subject and text with the allowed {{placeholders}}, a preview with sample values, and "Back to the standard text". The three most-sent parent emails — absence alert, fee reminder and payment link — move from fixed text to templates so they can be changed too |
+| **C3 Admission steps** | Admissions → Setup → **Admission steps**: the school's own steps (entrance test, interview, document check, …) for all classes or chosen classes, each with an optional score (out of a maximum) and whether it must be passed before approval. On each application: record each step's result (passed / not passed / absent / done, score, date, remarks). An application with a required step not passed cannot be approved (reject and wait-list stay possible); the first result moves it to "Under review"; the list shows steps done |
+| **C4 Platform: school admin access** | On the platform's institution screen: the institution's administrators; **send a password link** (reset, or set-up if they never set one) and **change an administrator's email** (with a reason; only for a person who belongs to that institution alone; signs them out and sends a set-password link to the new address and a notice to the old). The platform admin never sees or sets a school user's password. All audited |
+
+Acceptance: **AC132** rules set on the screen route requests; a type set to "wait" refuses a request until an approver is set, the three money types always wait; **AC133** a school's template is used for its messages in the chosen language, placeholders are checked, and reset brings back the standard text; the three parent emails follow their templates; **AC134** an application cannot be approved while a required step for its class is not passed, step results are audited; **AC135** the platform admin can send a password link to a school admin and change their email under the rules above, and both are audited; **AC136** all four screens in English and Kannada (platform screens in English like the rest of the platform area).
+
 ## 2t. Order after Phase 17 (owner, 2026-11-20)
 
 1. **Phase 18:** Labs, and Sports & activities.

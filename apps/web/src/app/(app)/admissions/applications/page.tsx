@@ -17,10 +17,12 @@ import { DataTable } from '@/components/DataTable';
 import { Documents } from '@/components/Documents';
 import { EmptyState, PageHeader, SkeletonRows, StatusBadge, useToast } from '@/components/ui';
 import { ClassSelect, todayIST, useAdmissionOptions, useDay } from '@/components/admissions';
+import { StepsPanel, StepView } from '@/components/AdmissionSteps';
 
 interface Row {
   id: string; applicationNo: string; firstName: string; lastName: string | null; dob: string; gender: string; parentPhone: string; status: string; createdAt: string;
   level: { name: string; program: { name: string } }; campus: { code: string }; student: { id: string; admissionNo: string } | null;
+  steps: { total: number; passed: number } | null;
 }
 interface Detail {
   id: string; applicationNo: string; status: ApplicationStatus; campusId: string; academicYearId: string; programLevelId: string; createdAt: string;
@@ -29,6 +31,7 @@ interface Detail {
   previousInstitution: string | null; previousMarksPercent: string | null; duplicateReason: string | null; decisionRemarks: string | null; decidedAt: string | null;
   level: { id: string; name: string; program: { name: string } }; campus: { code: string; name: string }; academicYear: { name: string };
   enquiry: { id: string; enquiryNo: string } | null; student: { id: string; admissionNo: string } | null;
+  steps?: StepView[];
 }
 interface Match { kind: 'APPLICATION' | 'STUDENT'; id: string; number: string; name: string; dob: string; status: string; reason: string }
 interface Seat { id: string; name: string; capacity: number; filled: number; available: number; room: string | null }
@@ -264,7 +267,10 @@ function ApplicationsInner() {
         eyebrow={t('nav.admissions')}
         title={t('app.title')}
         description={t('app.desc')}
-        actions={<button className="btn btn-primary" onClick={() => openCreate()} disabled={!opts}><Icon name="plus" /> {t('app.new')}</button>}
+        actions={<>
+          <Link className="btn" href="/admissions/steps"><Icon name="clipboard" /> {t('cfg.st.setupLink')}</Link>
+          <button className="btn btn-primary" onClick={() => openCreate()} disabled={!opts}><Icon name="plus" /> {t('app.new')}</button>
+        </>}
       />
 
       <div className="review-bar first">
@@ -298,7 +304,7 @@ function ApplicationsInner() {
             { key: 'child', header: t('app.col.child'), sort: (r) => fullName(r), cell: (r) => <><strong>{fullName(r)}</strong><span className="sub-line muted">{day(r.dob)} · {t(`gender.${r.gender}` as MessageKey)}</span></> },
             { key: 'class', header: t('enq.col.class'), sort: (r) => r.level.name, cell: (r) => <>{r.level.name}<span className="sub-line muted">{r.level.program.name}</span></> },
             { key: 'phone', header: t('adm.phone'), cell: (r) => r.parentPhone },
-            { key: 'status', header: t('common.status'), sort: (r) => r.status, cell: (r) => <><StatusBadge status={r.status} />{r.student && <span className="sub-line muted">{r.student.admissionNo}</span>}</> },
+            { key: 'status', header: t('common.status'), sort: (r) => r.status, cell: (r) => <><StatusBadge status={r.status} />{r.student && <span className="sub-line muted">{r.student.admissionNo}</span>}{!r.student && r.steps && ['SUBMITTED', 'UNDER_REVIEW', 'WAITLISTED'].includes(r.status) && <span className={`sub-line steps-count ${r.steps.passed === r.steps.total ? 'done' : ''}`}>{t('cfg.st.count', { a: r.steps.passed, b: r.steps.total })}</span>}</> },
             { key: 'open', header: <span className="sr-only">{t('common.open')}</span>, align: 'right', cell: (r) => <button className="btn btn-sm" onClick={() => openDetail(r.id)}>{t('common.open')} <Icon name="chevronRight" size={14} /></button> },
           ]}
         />
@@ -468,6 +474,8 @@ function ApplicationsInner() {
                   {detail.previousInstitution && <div><dt>{t('app.prevSchool')}</dt><dd>{detail.previousInstitution}</dd></div>}
                   {detail.previousMarksPercent && <div><dt>{t('app.prevMarks')}</dt><dd>{Number(detail.previousMarksPercent)}%</dd></div>}
                 </dl>
+
+                <StepsPanel applicationId={detail.id} steps={detail.steps ?? []} canRecord={!!decidable} onSaved={() => { toast(t('cfg.st.saved')); load(); void openDetail(detail.id); }} />
 
                 <Documents sources={[{ entityType: 'APPLICATION', entityId: detail.id }]} campusId={detail.campusId} canAttach={!['REJECTED', 'CANCELLED'].includes(detail.status)} />
 

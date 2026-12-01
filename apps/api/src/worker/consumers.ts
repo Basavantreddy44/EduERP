@@ -84,6 +84,16 @@ const ACCOUNT_MAIL = {
       text: `ನಮಸ್ಕಾರ ${name},\n\n${institution} ನಿಮಗೆ EduERP ಪ್ರವೇಶ ನೀಡಿದೆ. ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಲು ${INVITE_TTL_DAYS} ದಿನಗಳ ಒಳಗೆ ಈ ಲಿಂಕ್ ತೆರೆಯಿರಿ:\n\n${link}`,
     }),
   },
+  EMAIL_CHANGED: {
+    en: (name: string, newEmail: string) => ({
+      subject: 'Your EduERP sign-in email was changed',
+      text: `Hello ${name},\n\nThe email you use to sign in to EduERP was changed to ${newEmail} by EduERP support at your institution's request. A link to set your password was sent to the new address.\n\nIf you did not ask for this, contact your institution straight away.`,
+    }),
+    kn: (name: string, newEmail: string) => ({
+      subject: 'ನಿಮ್ಮ EduERP ಲಾಗಿನ್ ಇಮೇಲ್ ಬದಲಾಗಿದೆ',
+      text: `ನಮಸ್ಕಾರ ${name},\n\nನಿಮ್ಮ ಸಂಸ್ಥೆಯ ಕೋರಿಕೆಯಂತೆ EduERP ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಲಾಗಿನ್ ಇಮೇಲ್ ಅನ್ನು ${newEmail} ಗೆ ಬದಲಿಸಿದೆ. ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸುವ ಲಿಂಕ್ ಹೊಸ ವಿಳಾಸಕ್ಕೆ ಕಳುಹಿಸಲಾಗಿದೆ.\n\nನೀವು ಇದನ್ನು ಕೇಳದಿದ್ದರೆ, ತಕ್ಷಣ ನಿಮ್ಮ ಸಂಸ್ಥೆಯನ್ನು ಸಂಪರ್ಕಿಸಿ.`,
+    }),
+  },
   ADDED: {
     en: (name: string, link: string, institution: string) => ({
       subject: `You now have access to ${institution}`,
@@ -100,17 +110,24 @@ const ACCOUNT_MAIL = {
 @Injectable()
 export class AccountMailer implements Consumer {
   readonly name = 'account-mailer';
-  readonly events = [ACCOUNT_EVENTS.PASSWORD_RESET, ACCOUNT_EVENTS.INVITE];
+  readonly events = [ACCOUNT_EVENTS.PASSWORD_RESET, ACCOUNT_EVENTS.INVITE, ACCOUNT_EVENTS.EMAIL_CHANGED];
 
   constructor(private readonly sender: EmailSender) {}
 
   async handle(tx: Tx, e: OutboxEvent): Promise<void> {
-    const p = e.payload as { userId: string };
+    const p = e.payload as { userId: string; oldEmail?: string };
     const user = await tx.user.findUnique({ where: { id: p.userId }, select: { id: true, email: true, fullName: true, preferredLanguage: true, passwordHash: true, status: true } });
     if (!user?.email || user.status === 'DISABLED') return;
     if (!this.sender.configured) throw new Error('email-not-configured');
     const lang = user.preferredLanguage === 'kn' ? 'kn' : 'en';
 
+    if (e.eventType === ACCOUNT_EVENTS.EMAIL_CHANGED) {
+      // The notice goes to the address the person used before the change.
+      if (!p.oldEmail) return;
+      const m = ACCOUNT_MAIL.EMAIL_CHANGED[lang](user.fullName, user.email);
+      await this.sender.send({ to: p.oldEmail, subject: m.subject, text: m.text });
+      return;
+    }
     let mail: { subject: string; text: string };
     if (e.eventType === ACCOUNT_EVENTS.PASSWORD_RESET) {
       mail = ACCOUNT_MAIL.RESET[lang](user.fullName, await AccountLinksService.issue(tx, user.id, null, 'RESET'));

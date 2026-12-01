@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { PutPreferenceInput, notificationsQuerySchema, putPreferenceSchema } from '@eduerp/shared';
-import { Auth, TenantMember } from '../../common/decorators';
+import { PERMISSIONS, PutPreferenceInput, PutTemplateInput, notificationsQuerySchema, putPreferenceSchema, putTemplateSchema } from '@eduerp/shared';
+import { Auth, Client, ClientInfo, RequirePermission, TenantMember } from '../../common/decorators';
 import type { AuthContext } from '../../common/auth-context';
 import { zod } from '../../common/zod.pipe';
 import { NotificationsService } from './notifications.service';
@@ -33,6 +33,27 @@ export class NotificationsController {
   @Put('preferences')
   setPreference(@Body(zod(putPreferenceSchema)) body: PutPreferenceInput, @Auth() auth: AuthContext) {
     return this.notifications.setPreference(body, auth);
+  }
+
+  // ───── Message templates (Phase 23A): the school's own wording ─────
+
+  @RequirePermission(PERMISSIONS.ORG_SETTINGS_READ)
+  @Get('templates')
+  templates(@Auth() auth: AuthContext) {
+    return this.notifications.templates(auth);
+  }
+
+  @RequirePermission(PERMISSIONS.ORG_SETTINGS_UPDATE)
+  @Put('templates/:eventCode/:channel/:language')
+  putTemplate(@Param('eventCode') eventCode: string, @Param('channel') channel: string, @Param('language') language: string, @Body(zod(putTemplateSchema)) body: PutTemplateInput, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
+    return this.notifications.putTemplate(eventCode, channel, language, body, auth, client);
+  }
+
+  @RequirePermission(PERMISSIONS.ORG_SETTINGS_UPDATE)
+  @Post('templates/:eventCode/:channel/:language/reset')
+  @HttpCode(200)
+  resetTemplate(@Param('eventCode') eventCode: string, @Param('channel') channel: string, @Param('language') language: string, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
+    return this.notifications.resetTemplate(eventCode, channel, language, auth, client);
   }
 
   @TenantMember()

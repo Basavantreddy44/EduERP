@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { ChangeEditionInput, EditionCode, changeEditionSchema, createTenantSchema, editionSchema, updateTenantStatusSchema, CreateTenantInput } from '@eduerp/shared';
+import { ChangeAdminEmailInput, ChangeEditionInput, EditionCode, changeAdminEmailSchema, changeEditionSchema, createTenantSchema, editionSchema, updateTenantStatusSchema, CreateTenantInput } from '@eduerp/shared';
 import { Auth, Client, ClientInfo, PlatformRoute } from '../../common/decorators';
 import type { AuthContext } from '../../common/auth-context';
 import { zod } from '../../common/zod.pipe';
@@ -32,6 +32,27 @@ export class TenantsController {
   @Post()
   create(@Body(zod(createTenantSchema)) body: CreateTenantInput, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
     return this.tenants.create(body, auth, client);
+  }
+
+  // ───── School administrators (Phase 23A): support without ever seeing a password ─────
+
+  @PlatformRoute('SUPER_ADMIN', 'SUPPORT')
+  @Get(':id/admins')
+  admins(@Param('id', ParseUUIDPipe) id: string) {
+    return this.tenants.admins(id);
+  }
+
+  @PlatformRoute('SUPER_ADMIN')
+  @Post(':id/admins/:userId/password-link')
+  @HttpCode(200)
+  adminPasswordLink(@Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
+    return this.tenants.adminPasswordLink(id, userId, auth, client);
+  }
+
+  @PlatformRoute('SUPER_ADMIN')
+  @Patch(':id/admins/:userId/email')
+  changeAdminEmail(@Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string, @Body(zod(changeAdminEmailSchema)) body: ChangeAdminEmailInput, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
+    return this.tenants.changeAdminEmail(id, userId, body, auth, client);
   }
 
   @PlatformRoute('SUPER_ADMIN')

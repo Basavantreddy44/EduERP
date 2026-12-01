@@ -43,6 +43,7 @@ import { IdempotencyInterceptor } from './common/idempotency.interceptor';
 import { StructureService } from './modules/structure/structure.service';
 import { StructureController } from './modules/structure/structure.controller';
 import { AdmissionsService } from './modules/admissions/admissions.service';
+import { AdmissionStepsService } from './modules/admissions/admission-steps.service';
 import { AdmissionsController } from './modules/admissions/admissions.controller';
 import { StudentsService } from './modules/students/students.service';
 import { FeeSetupService } from './modules/fees/fee-setup.service';
@@ -290,6 +291,7 @@ const isTest = process.env.NODE_ENV === 'test';
     ExportsService,
     StructureService,
     AdmissionsService,
+    AdmissionStepsService,
     StudentsService,
     StudentLifecycleService,
     StaffService,

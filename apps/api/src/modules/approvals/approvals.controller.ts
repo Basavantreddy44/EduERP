@@ -1,6 +1,6 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { ApprovalActionInput, CreateApprovalRuleInput, PERMISSIONS, approvalActionSchema, approvalListQuerySchema, createApprovalRuleSchema } from '@eduerp/shared';
+import { ApprovalActionInput, ApprovalTypeSettingInput, CreateApprovalRuleInput, PERMISSIONS, approvalActionSchema, approvalListQuerySchema, approvalTypeSettingSchema, createApprovalRuleSchema } from '@eduerp/shared';
 import { Auth, Client, ClientInfo, RequirePermission, TenantMember } from '../../common/decorators';
 import type { AuthContext } from '../../common/auth-context';
 import { zod } from '../../common/zod.pipe';
@@ -20,6 +20,19 @@ export class ApprovalsController {
   @Post('rules')
   createRule(@Body(zod(createApprovalRuleSchema)) body: CreateApprovalRuleInput, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
     return this.approvals.createRule(body, auth, client);
+  }
+
+  /** The approval workflows screen (Phase 23A). */
+  @RequirePermission(PERMISSIONS.APPROVALS_RULE_MANAGE)
+  @Get('workflows')
+  workflows(@Auth() auth: AuthContext) {
+    return this.approvals.workflows(auth);
+  }
+
+  @RequirePermission(PERMISSIONS.APPROVALS_RULE_MANAGE)
+  @Put('types/:entityType')
+  setWithoutRule(@Param('entityType') entityType: string, @Body(zod(approvalTypeSettingSchema)) body: ApprovalTypeSettingInput, @Auth() auth: AuthContext, @Client() client: ClientInfo) {
+    return this.approvals.setWithoutRule(entityType, body, auth, client);
   }
 
   @RequirePermission(PERMISSIONS.APPROVALS_RULE_MANAGE)

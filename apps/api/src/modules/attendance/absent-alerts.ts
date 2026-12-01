@@ -32,19 +32,10 @@ export async function alertAbsentees(
     if (!s || !main?.email) { r.noEmail += 1; continue; }
     const name = `${s.firstName} ${s.lastName ?? ''}`.trim();
     const when = `${longDate(a.date)}${a.periodName ? ` (${a.periodName})` : ''}`;
-    await deps.notifications.emailExternal(tx, {
-      tenantId: a.tenantId, senderUserId: a.senderUserId, to: main.email, eventCode: 'ATTENDANCE_ABSENT', entityType: 'STUDENT', entityId: studentId,
-      subject: `${name} was absent today — ${school}`,
-      body: [
-        `Dear ${main.name},`,
-        '',
-        `${name} (${a.className}) was marked absent on ${when}.`,
-        'If your child is unwell or this is not right, please inform the class teacher.',
-        '',
-        `— ${school}`,
-        '',
-        `ಪ್ರಿಯ ಪೋಷಕರೇ, ${name} (${a.className}) ಅವರು ${a.date} ರಂದು ಗೈರುಹಾಜರಾಗಿದ್ದಾರೆ ಎಂದು ದಾಖಲಾಗಿದೆ. ಮಗು ಅಸ್ವಸ್ಥರಾಗಿದ್ದರೆ ಅಥವಾ ಇದು ತಪ್ಪಾಗಿದ್ದರೆ ದಯವಿಟ್ಟು ತರಗತಿ ಶಿಕ್ಷಕರಿಗೆ ತಿಳಿಸಿ.`,
-      ].join('\n'),
+    // Worded by the school's template "Child absent today" (Phase 23A); the standard text is the one used before.
+    await deps.notifications.emailParent(tx, {
+      tenantId: a.tenantId, campusId: a.campusId, senderUserId: a.senderUserId, to: main.email, eventCode: 'ATTENDANCE_ABSENT', entityType: 'STUDENT', entityId: studentId,
+      vars: { guardian: main.name, student: name, className: a.className, when, school },
     });
     await tx.attendanceRecord.updateMany({ where: { studentId, attendanceDate: day }, data: { parentNotified: true } });
     r.alerted += 1;
