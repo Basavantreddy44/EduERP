@@ -7,6 +7,9 @@
   Vercel and the API); the API uses it for login history and the audit log only when the secret matches. Without
   the setting nothing changes.
 - `docs/DEPLOYMENT.md` section A: setting up the Vercel project.
+### Security
+- Next.js 15.5.4 → 15.5.29 and React 19.1.1 → 19.1.10 (Vercel blocked 15.5.4 for CVE-2025-66478; patch releases
+  only, no change in behaviour).
 
 ## [Unreleased] — 2026-12-01 (Phase 23A: configurable workflows and templates)
 ### Added
