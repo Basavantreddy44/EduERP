@@ -602,5 +602,10 @@ Acceptance: **AC132** rules set on the screen route requests; a type set to "wai
    - Not in scope: self sign-up, a custom web address per institution.
 4. Then university CBCS (credits, SGPA / CGPA, backlogs).
 
+### 2y.6 Deployment (owner, 2026-12-09, CD-144)
+- D1 ✅ Vercel side ready 2026-12-09: `apps/web/vercel.json`, visitor IP through the proxy, DEPLOYMENT.md section A. Owner imports the repo in Vercel.
+- D2 Before release: India server (DEPLOYMENT.md steps 1–8), `API_ORIGIN` and `PROXY_SHARED_SECRET` on Vercel, then the checks (20 MB upload, large report, login-history IP).
+- D3 Before schools: Vercel Pro, custom domain, SMTP, off-server backups.
+
 ## 3. Parallelisation guidance
 After P0, P1/P2 (academic track) and the P3 setup work (COA, posting engine) can proceed in parallel with separate owners. P5/P6/P7 are largely independent once P3's posting service is stable.

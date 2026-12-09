@@ -4,6 +4,29 @@ Owner decision 2026-11-20: the API, background worker, Postgres and uploaded fil
 India**; the web screens stay on **Vercel**. Everything on the server is started by `deploy/docker-compose.yml`
 (rehearsed end-to-end on a fresh database on 2026-11-20: migrations, seed, API healthy, worker running, HTTPS login).
 
+Order (owner, 2026-12-09, CD-144): the **Vercel side first** (section A), the **server later**, closer to release
+(steps 1–8). Until the server is up, the Vercel site shows the screens but cannot sign anyone in. It is a private
+test site for the owner; schools get EduERP only when all modules are done.
+
+## A. Vercel (web screens)
+
+Settings live in `apps/web/vercel.json` (install and build from the repo root, region Mumbai `bom1`).
+
+1. Vercel → **Add New → Project** → Import Git Repository → `Basavantreddy44/EduERP` (allow Vercel's GitHub app
+   access to this private repo).
+2. **Root Directory: `apps/web`** (Edit → choose the folder). Framework: Next.js (detected). Leave the build and
+   install commands as they are (`vercel.json` sets them). Node.js version 22 (Settings → General).
+3. Environment Variables (Production and Preview):
+   - `API_ORIGIN` = `https://api.yourschool.in` once the server exists (until then leave it out).
+   - `PROXY_SHARED_SECRET` = a random 64-character value (`openssl rand -hex 32`); put the **same value** in the
+     server's `deploy/.env`. Never commit it.
+4. **Deploy.** Any change to these variables needs a **Redeploy** (the API address is read during the build).
+5. Settings → Deployment Protection: keep **Vercel Authentication** on for previews, so only you see test builds.
+6. Plan: the free Hobby plan is for non-commercial use only; switch to **Pro** before schools use it.
+
+Checks once the server is up: sign in; upload a 20 MB file (e.g. a study material); download a large report and an
+Excel export; look at Users → login history and confirm your own IP is shown (not Vercel's).
+
 ```
 Browser ──HTTPS──► Vercel (web screens) ──/api/v1/* (proxy, same site)──► https://api.<your-domain>
                                                                             │  Caddy (HTTPS, auto certificate)

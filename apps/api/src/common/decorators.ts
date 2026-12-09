@@ -1,6 +1,8 @@
 import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
 import type { PermissionCode } from '@eduerp/shared';
 import type { AuthContext } from './auth-context';
+import { config } from '../config';
+import { clientIp } from './client-ip';
 
 /**
  * Every route handler MUST carry exactly one access decorator (enforced by test/route-access.spec.ts):
@@ -47,7 +49,7 @@ export interface ClientInfo {
 export const Client = createParamDecorator((_: unknown, ctx: ExecutionContext): ClientInfo => {
   const req = ctx.switchToHttp().getRequest();
   return {
-    ip: req.ip ?? null,
+    ip: clientIp(req.headers, req.ip, config().PROXY_SHARED_SECRET),
     userAgent: (req.headers['user-agent'] as string | undefined)?.slice(0, 300) ?? null,
     requestId: req.id ? String(req.id) : null,
   };

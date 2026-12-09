@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] — 2026-12-09 (Deployment: Vercel side ready)
+### Added
+- `apps/web/vercel.json`: Vercel builds the web screens from the repo root (shared package first), region Mumbai.
+- Visitor IP behind Vercel: the web proxy passes the real IP with a shared secret (`PROXY_SHARED_SECRET`, same on
+  Vercel and the API); the API uses it for login history and the audit log only when the secret matches. Without
+  the setting nothing changes.
+- `docs/DEPLOYMENT.md` section A: setting up the Vercel project.
+
 ## [Unreleased] — 2026-12-01 (Phase 23A: configurable workflows and templates)
 ### Added
 - **Approval workflows screen** (Setup → Approval workflows): every approval type grouped by area (fees, students, staff and payroll, accounts, purchase and store, hostel, labs and requests) with its levels; add an approver (level 1–5, role, campus or all campuses, and "from an amount" for types with an amount) and remove one. Before, rules could only be set through the API.

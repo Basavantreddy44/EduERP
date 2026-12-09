@@ -14,6 +14,12 @@ const envSchema = z.object({
   /** Interactive API docs at /api/docs. Off in production unless explicitly enabled. */
   API_DOCS: z.enum(['on', 'off']).optional(),
 
+  /**
+   * Shared with the web app on Vercel (same value in both): lets the web proxy pass the visitor's real IP for login
+   * history and the audit log. Optional; without it the IP is the nearest proxy's.
+   */
+  PROXY_SHARED_SECRET: z.string().min(32, 'PROXY_SHARED_SECRET must be at least 32 characters').optional(),
+
   /** Owner (migration) role URL. Used only by setup scripts (jobs:setup), never by request handling. */
   DATABASE_OWNER_URL: z.string().url().optional(),
 
